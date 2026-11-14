@@ -27,6 +27,7 @@ extension EntitlementContainer {
         InterAppAudioEntitlement.self,
         WirelessAccessoryEntitlement.self,
         WiFiAwareEntitlement.self,
+        FamilyControlsEntitlement.self,
         HomeKitEntitlement.self,
         HealthKitEntitlement.self,
         AppleSignInEntitlement.self,
@@ -185,6 +186,13 @@ public struct WiFiAwareEntitlement: Entitlement, RawRepresentable {
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
+}
+
+public struct FamilyControlsEntitlement: Entitlement, RawRepresentable {
+    public static let identifier = "com.apple.developer.family-controls"
+
+    public var rawValue: Bool
+    public init(rawValue: Bool) { self.rawValue = rawValue }
 }
 
 public struct HomeKitEntitlement: Entitlement, RawRepresentable {

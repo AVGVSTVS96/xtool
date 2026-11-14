@@ -153,6 +153,12 @@ extension WirelessAccessoryEntitlement: EntitlementWithCapability {
     }
 }
 
+extension FamilyControlsEntitlement: EntitlementWithCapability {
+    var capability: DeveloperServicesCapability {
+        DeveloperServicesCapability(rawName: "FAMILY_CONTROLS", isFree: false)
+    }
+}
+
 extension WiFiAwareEntitlement: EntitlementWithCapability {
     var capability: DeveloperServicesCapability {
         DeveloperServicesCapability(rawName: "WIFI_AWARE", isFree: false)
