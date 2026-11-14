@@ -1,0 +1,43 @@
+diff --git a/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift b/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift
+index 05aad38..c730950 100644
+--- a/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift	
++++ b/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift	
+@@ -153,6 +153,12 @@ extension WirelessAccessoryEntitlement: EntitlementWithCapability {
+     }
+ }
+ 
++extension FamilyControlsEntitlement: EntitlementWithCapability {
++    var capability: DeveloperServicesCapability {
++        DeveloperServicesCapability(rawName: "FAMILY_CONTROLS", isFree: false)
++    }
++}
++
+ extension WiFiAwareEntitlement: EntitlementWithCapability {
+     var capability: DeveloperServicesCapability {
+         DeveloperServicesCapability(rawName: "WIFI_AWARE", isFree: false)
+diff --git a/Sources/XKit/Model/Entitlements/EntitlementTypes.swift b/Sources/XKit/Model/Entitlements/EntitlementTypes.swift
+index 7bc1ea5..113e6e5 100644
+--- a/Sources/XKit/Model/Entitlements/EntitlementTypes.swift
++++ b/Sources/XKit/Model/Entitlements/EntitlementTypes.swift
+@@ -27,6 +27,7 @@ extension EntitlementContainer {
+         InterAppAudioEntitlement.self,
+         WirelessAccessoryEntitlement.self,
+         WiFiAwareEntitlement.self,
++        FamilyControlsEntitlement.self,
+         HomeKitEntitlement.self,
+         HealthKitEntitlement.self,
+         AppleSignInEntitlement.self,
+@@ -187,6 +188,13 @@ public struct WiFiAwareEntitlement: Entitlement, RawRepresentable {
+     }
+ }
+ 
++public struct FamilyControlsEntitlement: Entitlement, RawRepresentable {
++    public static let identifier = "com.apple.developer.family-controls"
++
++    public var rawValue: Bool
++    public init(rawValue: Bool) { self.rawValue = rawValue }
++}
++
+ public struct HomeKitEntitlement: Entitlement, RawRepresentable {
+     public static let identifier = "com.apple.developer.homekit"
+ 
