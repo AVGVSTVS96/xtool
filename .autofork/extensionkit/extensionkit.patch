@@ -1,0 +1,57 @@
+diff --git a/Sources/PackLib/Packer.swift b/Sources/PackLib/Packer.swift
+index 9fe3d43..a3d9d6b 100644
+--- a/Sources/PackLib/Packer.swift
++++ b/Sources/PackLib/Packer.swift
+@@ -253,6 +253,15 @@ extension Plan.Product {
+             ]),
+         ]
+         """
++        case .appExtension where isExtensionKit: """
++        [
++            // ExtensionKit starts at the extension's own @main
++            .unsafeFlags([
++                "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../../Frameworks",
++                "-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks",
++            ]),
++        ]
++        """
+         case .appExtension: """
+         [
+             // Link to Foundation framework which implements the _NSExtensionMain entrypoint
+diff --git a/Sources/PackLib/Planner.swift b/Sources/PackLib/Planner.swift
+index df2f012..1af402f 100644
+--- a/Sources/PackLib/Planner.swift
++++ b/Sources/PackLib/Planner.swift
+@@ -206,6 +206,11 @@ public struct Planner: Sendable {
+             }
+         }
+ 
++        // An ExtensionKit extension is described by EXAppExtensionAttributes alone.
++        if infoPlist["EXAppExtensionAttributes"] != nil {
++            infoPlist["NSExtension"] = nil
++        }
++
+         return Plan.Product(
+             type: type,
+             product: library.name,
+@@ -320,6 +325,11 @@ public struct Plan: Sendable {
+         public var iconPath: String?
+         public var entitlementsPath: String?
+ 
++        /// ExtensionKit extensions, like Device Activity reports, load from the app's Extensions folder.
++        public var isExtensionKit: Bool {
++            infoPlist["EXAppExtensionAttributes"] != nil
++        }
++
+         public var targetName: String {
+             "\(self.product)-\(self.type.targetSuffix)"
+         }
+@@ -331,7 +341,7 @@ public struct Plan: Sendable {
+                     .appendingPathComponent(".", isDirectory: true)
+             case .appExtension:
+                 baseDir
+-                    .appendingPathComponent("PlugIns", isDirectory: true)
++                    .appendingPathComponent(isExtensionKit ? "Extensions" : "PlugIns", isDirectory: true)
+                     .appendingPathComponent(product, isDirectory: true)
+                     .appendingPathExtension("appex")
+             }
