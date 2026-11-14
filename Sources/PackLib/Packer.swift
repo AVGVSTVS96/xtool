@@ -253,6 +253,15 @@ extension Plan.Product {
             ]),
         ]
         """
+        case .appExtension where isExtensionKit: """
+        [
+            // ExtensionKit starts at the extension's own @main
+            .unsafeFlags([
+                "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../../Frameworks",
+                "-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks",
+            ]),
+        ]
+        """
         case .appExtension: """
         [
             // Link to Foundation framework which implements the _NSExtensionMain entrypoint

@@ -206,6 +206,11 @@ public struct Planner: Sendable {
             }
         }
 
+        // An ExtensionKit extension is described by EXAppExtensionAttributes alone.
+        if infoPlist["EXAppExtensionAttributes"] != nil {
+            infoPlist["NSExtension"] = nil
+        }
+
         return Plan.Product(
             type: type,
             product: library.name,
@@ -320,6 +325,11 @@ public struct Plan: Sendable {
         public var iconPath: String?
         public var entitlementsPath: String?
 
+        /// ExtensionKit extensions, like Device Activity reports, load from the app's Extensions folder.
+        public var isExtensionKit: Bool {
+            infoPlist["EXAppExtensionAttributes"] != nil
+        }
+
         public var targetName: String {
             "\(self.product)-\(self.type.targetSuffix)"
         }
@@ -331,7 +341,7 @@ public struct Plan: Sendable {
                     .appendingPathComponent(".", isDirectory: true)
             case .appExtension:
                 baseDir
-                    .appendingPathComponent("PlugIns", isDirectory: true)
+                    .appendingPathComponent(isExtensionKit ? "Extensions" : "PlugIns", isDirectory: true)
                     .appendingPathComponent(product, isDirectory: true)
                     .appendingPathExtension("appex")
             }
