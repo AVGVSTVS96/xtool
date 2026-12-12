@@ -13,6 +13,9 @@ struct SignCommand: AsyncParsableCommand {
         """
     )
 
+    @Option(help: "Require this existing certificate serial and never create or revoke a certificate.")
+    var certificate: String?
+
     @Argument(
         help: "The path to a built .app, whose entitlements are the ones it was signed with"
     ) var path: String
@@ -25,7 +28,9 @@ struct SignCommand: AsyncParsableCommand {
         )
         do {
             defer { print() }
-            try await installer.signInPlace(app: URL(fileURLWithPath: path))
+            try await DeveloperServicesFetchCertificateOperation.$requiredSerial.withValue(certificate) {
+                _ = try await installer.signInPlace(app: URL(fileURLWithPath: path))
+            }
         } catch let error as CancellationError {
             throw error
         } catch {

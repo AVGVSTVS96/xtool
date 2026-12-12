@@ -77,12 +77,53 @@ index c0632c48a2a1fdce98271e05dd31aad12da20183..5ad987ce4a8890664446f154da5a14fb
                  throw Console.Error("Could not find SDK for \(platform)/\(prefix)")
              }
              return name
+diff --git a/Sources/XKit/DeveloperServices/Certificates/DeveloperServicesFetchCertificateOperation.swift b/Sources/XKit/DeveloperServices/Certificates/DeveloperServicesFetchCertificateOperation.swift
+index 2ca1787f3dc70af150eaeaeddb971c3e15100744..99ff3cc09f4b9a8d3edddcda88448cd5e2ff6c6d 100644
+--- a/Sources/XKit/DeveloperServices/Certificates/DeveloperServicesFetchCertificateOperation.swift
++++ b/Sources/XKit/DeveloperServices/Certificates/DeveloperServicesFetchCertificateOperation.swift
+@@ -14,12 +14,17 @@ public typealias DeveloperServicesCertificate = Components.Schemas.Certificate
+
+ public struct DeveloperServicesFetchCertificateOperation: DeveloperServicesOperation {
+
++    @TaskLocal public static var requiredSerial: String?
++
+     public enum Error: LocalizedError {
++        case unavailableCertificate
+         case csrFailed
+         case userCancelled
+
+         public var errorDescription: String? {
+             switch self {
++            case .unavailableCertificate:
++                return "The required signing certificate is missing or expired. Refusing to replace it."
+             case .csrFailed:
+                 return NSLocalizedString(
+                     "fetch_certificate_operation.error.csr_failed", value: "CSR request failed", comment: ""
+@@ -96,7 +101,17 @@ public struct DeveloperServicesFetchCertificateOperation: DeveloperServicesOpera
+     public func perform() async throws -> SigningInfo {
+         let certificates = try await context.developerAPIClient.certificatesGetCollection().ok.body.json.data
+
+-        guard let signingInfo = signingInfoManager[self.context.auth.identityID] else {
++        let stored = signingInfoManager[self.context.auth.identityID]
++        if let serial = Self.requiredSerial {
++            guard let stored, stored.certificate.hasSerialNumber(serial),
++                  certificates.contains(where: {
++                      $0.attributes?.serialNumber.map(stored.certificate.hasSerialNumber) == true
++                          && ($0.attributes?.expirationDate ?? .distantPast) > Date()
++                  }) else { throw Error.unavailableCertificate }
++            return stored
++        }
++
++        guard let signingInfo = stored else {
+             return try await self.replaceCertificates(certificates, requireConfirmation: true)
+         }
+
 diff --git a/Sources/XToolSupport/SignCommand.swift b/Sources/XToolSupport/SignCommand.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..3545a47fbf008e1dbdefe6ea0818a6da491ad340
+index 0000000000000000000000000000000000000000..00354395c19e9c0dbfc4448fa278813f55efbbea
 --- /dev/null
 +++ b/Sources/XToolSupport/SignCommand.swift
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,41 @@
 +import Foundation
 +import XKit
 +import ArgumentParser
@@ -98,6 +139,9 @@ index 0000000000000000000000000000000000000000..3545a47fbf008e1dbdefe6ea0818a6da
 +        """
 +    )
 +
++    @Option(help: "Require this existing certificate serial and never create or revoke a certificate.")
++    var certificate: String?
++
 +    @Argument(
 +        help: "The path to a built .app, whose entitlements are the ones it was signed with"
 +    ) var path: String
@@ -110,7 +154,9 @@ index 0000000000000000000000000000000000000000..3545a47fbf008e1dbdefe6ea0818a6da
 +        )
 +        do {
 +            defer { print() }
-+            try await installer.signInPlace(app: URL(fileURLWithPath: path))
++            try await DeveloperServicesFetchCertificateOperation.$requiredSerial.withValue(certificate) {
++                _ = try await installer.signInPlace(app: URL(fileURLWithPath: path))
++            }
 +        } catch let error as CancellationError {
 +            throw error
 +        } catch {

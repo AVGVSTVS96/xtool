@@ -14,12 +14,17 @@ public typealias DeveloperServicesCertificate = Components.Schemas.Certificate
 
 public struct DeveloperServicesFetchCertificateOperation: DeveloperServicesOperation {
 
+    @TaskLocal public static var requiredSerial: String?
+
     public enum Error: LocalizedError {
+        case unavailableCertificate
         case csrFailed
         case userCancelled
 
         public var errorDescription: String? {
             switch self {
+            case .unavailableCertificate:
+                return "The required signing certificate is missing or expired. Refusing to replace it."
             case .csrFailed:
                 return NSLocalizedString(
                     "fetch_certificate_operation.error.csr_failed", value: "CSR request failed", comment: ""
@@ -96,7 +101,17 @@ public struct DeveloperServicesFetchCertificateOperation: DeveloperServicesOpera
     public func perform() async throws -> SigningInfo {
         let certificates = try await context.developerAPIClient.certificatesGetCollection().ok.body.json.data
 
-        guard let signingInfo = signingInfoManager[self.context.auth.identityID] else {
+        let stored = signingInfoManager[self.context.auth.identityID]
+        if let serial = Self.requiredSerial {
+            guard let stored, stored.certificate.hasSerialNumber(serial),
+                  certificates.contains(where: {
+                      $0.attributes?.serialNumber.map(stored.certificate.hasSerialNumber) == true
+                          && ($0.attributes?.expirationDate ?? .distantPast) > Date()
+                  }) else { throw Error.unavailableCertificate }
+            return stored
+        }
+
+        guard let signingInfo = stored else {
             return try await self.replaceCertificates(certificates, requireConfirmation: true)
         }
 
