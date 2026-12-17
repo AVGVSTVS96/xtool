@@ -1,76 +1,64 @@
 diff --git a/Sources/XKit/DeveloperServices/App Groups/DeveloperServicesAssignAppGroupsOperation.swift b/Sources/XKit/DeveloperServices/App Groups/DeveloperServicesAssignAppGroupsOperation.swift
-index b13e1a5b06557751fafc538f2c4691ac6e5c2ffd..6ff7316ccccf48f03322edaa874b4c419cb24695 100644
+index 5516bd10e285b28b704a0c2e45ba6f432726e611..c91fae7ab95ea916ebcd62747459bd83a9a47147 100644
 --- a/Sources/XKit/DeveloperServices/App Groups/DeveloperServicesAssignAppGroupsOperation.swift	
 +++ b/Sources/XKit/DeveloperServices/App Groups/DeveloperServicesAssignAppGroupsOperation.swift	
-@@ -35,22 +35,23 @@ public struct DeveloperServicesAssignAppGroupsOperation: DeveloperServicesOperat
+@@ -36,31 +36,42 @@ public struct DeveloperServicesAssignAppGroupsOperation: DeveloperServicesOperat
  
-     private func upsertAppGroup(
+     private func getOrCreateAppGroup(
          _ groupID: DeveloperServicesAppGroup.GroupID,
 -        existingGroups: [String: DeveloperServicesAppGroup]
 +        existingGroups: [DeveloperServicesAppGroup]
-     ) async throws -> DeveloperServicesAppGroup.GroupID {
+     ) async throws -> DeveloperServicesAppGroup {
          let sanitized = ProvisioningIdentifiers.sanitize(groupID: groupID)
+-        if let existingGroup = existingGroups[sanitized] {
 +        let ownID = ProvisioningIdentifiers.ownGroupID(fromSanitized: sanitized)
 +        let prefixedID = ProvisioningIdentifiers.groupID(fromSanitized: sanitized, context: context)
-         let group: DeveloperServicesAppGroup
--        if let existingGroup = existingGroups[sanitized] {
 +        if let existingGroup = existingGroups.first(where: { $0.groupID == ownID })
 +            ?? existingGroups.first(where: { $0.groupID == prefixedID }) {
-             group = existingGroup
-         } else {
--            let groupID = ProvisioningIdentifiers.groupID(fromSanitized: sanitized, context: context)
-             let name = ProvisioningIdentifiers.groupName(fromSanitized: sanitized)
--            let request = DeveloperServicesAddAppGroupRequest(
--                platform: .iOS,
--                teamID: xcodeAuthData.teamID,
--                name: name,
--                groupID: groupID
--            )
--            group = try await client.send(request)
-+            do {
-+                group = try await addAppGroup(ownID, name: name)
-+            } catch let error as DeveloperServicesAPIVersionLegacy.Error where error.code == 35 {
-+                // 35 is Apple's catch-all for an invalid group ID, including one another team owns
-+                group = try await addAppGroup(prefixedID, name: name)
-+            }
+             return existingGroup
          }
- 
-         _ = try await client.send(
-@@ -65,16 +66,26 @@ public struct DeveloperServicesAssignAppGroupsOperation: DeveloperServicesOperat
-         return group.groupID
-     }
- 
+-        let groupID = ProvisioningIdentifiers.groupID(fromSanitized: sanitized, context: context)
+         let name = ProvisioningIdentifiers.groupName(fromSanitized: sanitized)
+-        let request = DeveloperServicesAddAppGroupRequest(
++        do {
++            return try await addAppGroup(ownID, name: name)
++        } catch let error as DeveloperServicesAPIVersionLegacy.Error where error.code == 35 {
++            // 35 is Apple's catch-all for an invalid group ID, including one another team owns
++            return try await addAppGroup(prefixedID, name: name)
++        }
++    }
++
 +    private func addAppGroup(
 +        _ groupID: DeveloperServicesAppGroup.GroupID,
 +        name: String
 +    ) async throws -> DeveloperServicesAppGroup {
 +        try await client.send(DeveloperServicesAddAppGroupRequest(
-+            platform: .iOS,
-+            teamID: xcodeAuthData.teamID,
-+            name: name,
-+            groupID: groupID
+             platform: .iOS,
+             teamID: xcodeAuthData.teamID,
+             name: name,
+             groupID: groupID
+-        )
+-        return try await client.send(request)
 +        ))
-+    }
-+
+     }
+ 
      public func perform() async throws -> [DeveloperServicesAppGroup.GroupID] {
          let existing = try await client.send(DeveloperServicesListAppGroupsRequest(
              platform: .iOS, teamID: xcodeAuthData.teamID
          ))
 -        let sanitized = existing.map { (ProvisioningIdentifiers.sanitize(groupID: $0.groupID), $0) }
 -        let dict = Dictionary(sanitized, uniquingKeysWith: { $1 })
-         return try await withThrowingTaskGroup(of: DeveloperServicesAppGroup.GroupID.self) { group in
-             for groupID in groupIDs {
-                 group.addTask {
--                    try await upsertAppGroup(groupID, existingGroups: dict)
-+                    try await upsertAppGroup(groupID, existingGroups: existing)
-                 }
-             }
-             return try await group.reduce(into: []) { $0.append($1) }
+         let groups = try await groupIDs.concurrentMap { groupID in
+-            try await getOrCreateAppGroup(groupID, existingGroups: dict)
++            try await getOrCreateAppGroup(groupID, existingGroups: existing)
+         }
+ 
+         _ = try await client.send(
 diff --git a/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift b/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift
-index d726e91eaddaed567950fccfd1b94e0ef2ebb8ca..3d311ec4553d8308f5d5aacba4e0e7eaaaab9f87 100644
+index d009ad391fe9f62f80ebe35000864790ce6ace1c..97f340e5e39cfe66aa98967c6ef3c2d0e43e757c 100644
 --- a/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift	
 +++ b/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift	
-@@ -37,42 +37,37 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
+@@ -44,42 +44,37 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
          self.root = root
      }
  
@@ -131,7 +119,7 @@ index d726e91eaddaed567950fccfd1b94e0ef2ebb8ca..3d311ec4553d8308f5d5aacba4e0e7ea
          }
  
          let existingCapabilitiesList = try await context.developerAPIClient
-@@ -153,12 +148,33 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
+@@ -160,12 +155,33 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
          return appID
      }
  
@@ -166,7 +154,7 @@ index d726e91eaddaed567950fccfd1b94e0ef2ebb8ca..3d311ec4553d8308f5d5aacba4e0e7ea
      ) async throws -> ProvisioningInfo {
          let infoURL = app.appendingPathComponent("Info.plist")
          guard let data = try? Data(contentsOf: infoURL),
-@@ -186,7 +202,12 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
+@@ -197,7 +213,12 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
              entitlements = try Entitlements(entitlements: [])
          }
  
@@ -180,7 +168,7 @@ index d726e91eaddaed567950fccfd1b94e0ef2ebb8ca..3d311ec4553d8308f5d5aacba4e0e7ea
          let newBundleID = appID.attributes!.identifier!
  
          let teamID = try signingInfo.certificate.teamID()
-@@ -234,27 +255,34 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
+@@ -245,27 +266,34 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
  
      /// Registers the app + its extensions, returning the profile and entitlements of each
      public func perform() async throws -> [URL: ProvisioningInfo] {

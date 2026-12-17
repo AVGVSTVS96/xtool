@@ -1,8 +1,8 @@
 diff --git a/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift b/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift
-index 3d311ec4553d8308f5d5aacba4e0e7eaaaab9f87..a19d362ac2785a5802006b3a069f1fcf2962e334 100644
+index 97f340e5e39cfe66aa98967c6ef3c2d0e43e757c..06efad3ee92549f0f4fb686825f2ab5293c1766f 100644
 --- a/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift	
 +++ b/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift	
-@@ -227,7 +227,10 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
+@@ -238,7 +238,10 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
          if var entitlementsArray = try? entitlements.entitlements(),
              let groupsIdx = entitlementsArray.firstIndex(where: { $0 is AppGroupEntitlement }),
              let groupsEntitlement = entitlementsArray[groupsIdx] as? AppGroupEntitlement {
@@ -14,18 +14,3 @@ index 3d311ec4553d8308f5d5aacba4e0e7eaaaab9f87..a19d362ac2785a5802006b3a069f1fcf
  
              if let operation = DeveloperServicesAssignAppGroupsOperation(
                  context: self.context,
-diff --git a/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift b/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift
-index 1d122548277e230dfbc18dac043cd5fc504fe3fb..05aad3800369c576f15b44df2e3e91c26eb3202e 100644
---- a/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift	
-+++ b/Sources/XKit/DeveloperServices/App IDs/Entitlements/DeveloperServicesCapability.swift	
-@@ -73,9 +73,7 @@ extension DataProtectionEntitlement: EntitlementWithCapability {
- 
- extension AppGroupEntitlement: EntitlementWithCapability {
-     var capability: DeveloperServicesCapability {
--        // FIXME: Enable app groups on free accounts
--        // but we need to always assign only one group
--        DeveloperServicesCapability(.appGroups, isFree: false)
-+        DeveloperServicesCapability(.appGroups, isFree: true)
-     }
- }
- 

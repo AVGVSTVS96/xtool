@@ -1,5 +1,5 @@
 diff --git a/Sources/PackLib/Packer.swift b/Sources/PackLib/Packer.swift
-index 6506fe7daa2535e03f2f1e3ab96483648c2dbf0f..9fe3d43d283ff13a83fa3d2aaf017bc494aad0b4 100644
+index 8ce3eb3a7fbdc510de881df356b070a862d5a7dc..a3d9d6b0b2da24fe7320821f658883efc00852d1 100644
 --- a/Sources/PackLib/Packer.swift
 +++ b/Sources/PackLib/Packer.swift
 @@ -163,7 +163,11 @@ public struct Packer: Sendable {

@@ -47,30 +47,42 @@ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation
             throw Errors.tooManyMatchingBundleIDs
         }
 
-        // Apple refuses a second profile with a name (409), and the bundle ID's own list of profiles
-        // can leave out one that went invalid, so the name is looked up and cleared directly.
-        let name = "XTL profile \(bundleID.id)"
-        let taken = try await context.developerAPIClient
-            .profilesGetCollection(query: .init(filter_lbrack_name_rbrack_: [name], fields_lbrack_profiles_rbrack_: [.name]))
-            .ok.body.json.data
-        for profile in taken where profile.attributes?.name == name {
-            _ = try await context.developerAPIClient.profilesDeleteInstance(path: .init(id: profile.id)).noContent
-        }
-
-        // Match locally rather than with filter[serialNumber]: the API lists serials with a
-        // leading zero nibble ("0E41…") but its filter only matches them without it ("E41…").
-        let certs = try await DeveloperAPIPages {
+        // match locally rather than with filter[serialNumber]: server-side matching bugs out
+        // when the serial has leading zeroes (#305)
+        let certs = try await DeveloperAPIPages(\.links.next) {
             try await context.developerAPIClient.certificatesGetCollection().ok.body.json
-        } next: {
-            $0.links.next
         }
         .map(\.data)
         .reduce(into: [], +=)
         .filter { $0.attributes?.serialNumber.map(signingInfo.certificate.hasSerialNumber) == true }
 
-        let allDevices = try await context.developerAPIClient.devicesGetCollection()
-            .ok.body.json.data
-            .filter { $0.attributes?.deviceClass?.value1?.supportsIOSApps == true }
+        let allDevices = try await DeveloperAPIPages(\.links.next) {
+            try await context.developerAPIClient.devicesGetCollection().ok.body.json
+        }
+        .map(\.data)
+        .reduce(into: [], +=)
+        .filter {
+            $0.attributes?.status?.value1 != .disabled
+            && $0.attributes?.deviceClass?.value1?.supportsIOSApps == true
+        }
+
+        try Task.checkCancellation()
+
+        let profileName = "XTL profile \(bundleID.id)"
+
+        // we can't create multiple profiles with the same name, so delete any that exist first.
+        // Look the name up directly: the bundle ID's own list of profiles can leave out
+        // one that went invalid.
+        let matchingProfiles = try await context.developerAPIClient.profilesGetCollection(query: .init(
+            filter_lbrack_name_rbrack_: [profileName],
+            fields_lbrack_profiles_rbrack_: [.name],
+        ))
+        .ok.body.json.data
+        .filter { $0.attributes?.name == profileName }
+
+        _ = try await matchingProfiles.concurrentMap {
+            try await context.developerAPIClient.profilesDeleteInstance(path: .init(id: $0.id)).noContent
+        }
 
         let response = try await context.developerAPIClient.profilesCreateInstance(
             body: .json(
@@ -78,7 +90,7 @@ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation
                     data: .init(
                         _type: .profiles,
                         attributes: .init(
-                            name: name,
+                            name: profileName,
                             profileType: .init(.iosAppDevelopment)
                         ),
                         relationships: .init(

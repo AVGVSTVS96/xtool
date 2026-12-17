@@ -8,6 +8,7 @@
 
 import Foundation
 import DeveloperAPI
+import XUtils
 
 public struct DeveloperServicesAssignAppGroupsOperation: DeveloperServicesOperation {
 
@@ -33,37 +34,24 @@ public struct DeveloperServicesAssignAppGroupsOperation: DeveloperServicesOperat
         self.client = DeveloperServicesClient(authData: authData)
     }
 
-    private func upsertAppGroup(
+    private func getOrCreateAppGroup(
         _ groupID: DeveloperServicesAppGroup.GroupID,
         existingGroups: [DeveloperServicesAppGroup]
-    ) async throws -> DeveloperServicesAppGroup.GroupID {
+    ) async throws -> DeveloperServicesAppGroup {
         let sanitized = ProvisioningIdentifiers.sanitize(groupID: groupID)
         let ownID = ProvisioningIdentifiers.ownGroupID(fromSanitized: sanitized)
         let prefixedID = ProvisioningIdentifiers.groupID(fromSanitized: sanitized, context: context)
-        let group: DeveloperServicesAppGroup
         if let existingGroup = existingGroups.first(where: { $0.groupID == ownID })
             ?? existingGroups.first(where: { $0.groupID == prefixedID }) {
-            group = existingGroup
-        } else {
-            let name = ProvisioningIdentifiers.groupName(fromSanitized: sanitized)
-            do {
-                group = try await addAppGroup(ownID, name: name)
-            } catch let error as DeveloperServicesAPIVersionLegacy.Error where error.code == 35 {
-                // 35 is Apple's catch-all for an invalid group ID, including one another team owns
-                group = try await addAppGroup(prefixedID, name: name)
-            }
+            return existingGroup
         }
-
-        _ = try await client.send(
-            DeveloperServicesAssignAppGroupRequest(
-                platform: .iOS,
-                teamID: xcodeAuthData.teamID,
-                appIDID: appID.id,
-                groupID: group.id
-            )
-        )
-
-        return group.groupID
+        let name = ProvisioningIdentifiers.groupName(fromSanitized: sanitized)
+        do {
+            return try await addAppGroup(ownID, name: name)
+        } catch let error as DeveloperServicesAPIVersionLegacy.Error where error.code == 35 {
+            // 35 is Apple's catch-all for an invalid group ID, including one another team owns
+            return try await addAppGroup(prefixedID, name: name)
+        }
     }
 
     private func addAppGroup(
@@ -82,14 +70,20 @@ public struct DeveloperServicesAssignAppGroupsOperation: DeveloperServicesOperat
         let existing = try await client.send(DeveloperServicesListAppGroupsRequest(
             platform: .iOS, teamID: xcodeAuthData.teamID
         ))
-        return try await withThrowingTaskGroup(of: DeveloperServicesAppGroup.GroupID.self) { group in
-            for groupID in groupIDs {
-                group.addTask {
-                    try await upsertAppGroup(groupID, existingGroups: existing)
-                }
-            }
-            return try await group.reduce(into: []) { $0.append($1) }
+        let groups = try await groupIDs.concurrentMap { groupID in
+            try await getOrCreateAppGroup(groupID, existingGroups: existing)
         }
+
+        _ = try await client.send(
+            DeveloperServicesAssignAppGroupRequest(
+                platform: .iOS,
+                teamID: xcodeAuthData.teamID,
+                appIDID: appID.id,
+                groupIDs: groups.map(\.id)
+            )
+        )
+
+        return groups.map(\.groupID)
     }
 
 }

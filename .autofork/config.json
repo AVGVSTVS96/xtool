@@ -1,4 +1,8 @@
 {
   "upstream": "xtool-org/xtool",
-  "follow": "releases"
+  "follow": "releases",
+  "picked": {
+    "setup": "sh -c 'sudo apt-get update -qq && sudo apt-get install -y libimobiledevice-dev libplist-dev libusbmuxd-dev libimobiledevice-glue-dev libtatsu-dev libssl-dev libcurl4-openssl-dev pkg-config'",
+    "verify": "sh -c 'swift build --product xtool'"
+  }
 }

@@ -1,6 +1,7 @@
 import Foundation
 import XKit
 import ArgumentParser
+import Dependencies
 
 struct SignCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
@@ -21,20 +22,21 @@ struct SignCommand: AsyncParsableCommand {
     ) var path: String
 
     func run() async throws {
+        @Dependency(\.out) var out
         let token = try AuthToken.saved()
         let installer = IntegratedInstaller(
             auth: token.authData(),
             delegate: XToolInstallerDelegate(revokesCertificates: false)
         )
         do {
-            defer { print() }
+            defer { out.print() }
             try await DeveloperServicesFetchCertificateOperation.$requiredSerial.withValue(certificate) {
                 _ = try await installer.signInPlace(app: URL(fileURLWithPath: path))
             }
         } catch let error as CancellationError {
             throw error
         } catch {
-            print("Error: \(error)")
+            out.print("Error: \(error)")
             throw ExitCode.failure
         }
     }

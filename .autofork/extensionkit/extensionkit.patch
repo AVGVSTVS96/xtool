@@ -1,8 +1,8 @@
 diff --git a/Sources/PackLib/Packer.swift b/Sources/PackLib/Packer.swift
-index 9fe3d43..a3d9d6b 100644
+index 6506fe7daa2535e03f2f1e3ab96483648c2dbf0f..8ce3eb3a7fbdc510de881df356b070a862d5a7dc 100644
 --- a/Sources/PackLib/Packer.swift
 +++ b/Sources/PackLib/Packer.swift
-@@ -253,6 +253,15 @@ extension Plan.Product {
+@@ -249,6 +249,15 @@ extension Plan.Product {
              ]),
          ]
          """
@@ -19,7 +19,7 @@ index 9fe3d43..a3d9d6b 100644
          [
              // Link to Foundation framework which implements the _NSExtensionMain entrypoint
 diff --git a/Sources/PackLib/Planner.swift b/Sources/PackLib/Planner.swift
-index df2f012..1af402f 100644
+index df2f0125fb36a8897ef6d5c080fa267a801eb84a..1af402fd3e25e4a44bf1ab509246bf5702d42e4e 100644
 --- a/Sources/PackLib/Planner.swift
 +++ b/Sources/PackLib/Planner.swift
 @@ -206,6 +206,11 @@ public struct Planner: Sendable {
