@@ -1,8 +1,21 @@
 diff --git a/Sources/XKit/DeveloperServices/App Groups/DeveloperServicesAssignAppGroupsOperation.swift b/Sources/XKit/DeveloperServices/App Groups/DeveloperServicesAssignAppGroupsOperation.swift
-index 5516bd10e285b28b704a0c2e45ba6f432726e611..c91fae7ab95ea916ebcd62747459bd83a9a47147 100644
+index 01e0bf39d75b2bdad1f50d99cadb9fc997152f23..680fa04ca5bef8e06daacbf5453ac26d66b687e8 100644
 --- a/Sources/XKit/DeveloperServices/App Groups/DeveloperServicesAssignAppGroupsOperation.swift	
 +++ b/Sources/XKit/DeveloperServices/App Groups/DeveloperServicesAssignAppGroupsOperation.swift	
-@@ -36,31 +36,42 @@ public struct DeveloperServicesAssignAppGroupsOperation: DeveloperServicesOperat
+@@ -34,25 +34,36 @@ public struct DeveloperServicesAssignAppGroupsOperation: DeveloperServicesOperat
+         self.client = DeveloperServicesClient(authData: authData)
+     }
+ 
+-    /// The team's existing app groups, keyed by sanitized ID.
+-    private func fetchAppGroups() async throws -> [String: DeveloperServicesAppGroup] {
+-        let groups = try await client.send(DeveloperServicesListAppGroupsRequest(
++    private func fetchAppGroups() async throws -> [DeveloperServicesAppGroup] {
++        try await client.send(DeveloperServicesListAppGroupsRequest(
+             platform: .iOS, teamID: xcodeAuthData.teamID
+         ))
+-        let sanitized = groups.map { (ProvisioningIdentifiers.sanitize(groupID: $0.groupID), $0) }
+-        return Dictionary(sanitized, uniquingKeysWith: { $1 })
+     }
  
      private func getOrCreateAppGroup(
          _ groupID: DeveloperServicesAppGroup.GroupID,
@@ -19,7 +32,6 @@ index 5516bd10e285b28b704a0c2e45ba6f432726e611..c91fae7ab95ea916ebcd62747459bd83
          }
 -        let groupID = ProvisioningIdentifiers.groupID(fromSanitized: sanitized, context: context)
          let name = ProvisioningIdentifiers.groupName(fromSanitized: sanitized)
--        let request = DeveloperServicesAddAppGroupRequest(
 +        do {
 +            return try await addAppGroup(ownID, name: name)
 +        } catch let error as DeveloperServicesAPIVersionLegacy.Error where error.code == 35 {
@@ -32,28 +44,19 @@ index 5516bd10e285b28b704a0c2e45ba6f432726e611..c91fae7ab95ea916ebcd62747459bd83
 +        _ groupID: DeveloperServicesAppGroup.GroupID,
 +        name: String
 +    ) async throws -> DeveloperServicesAppGroup {
-+        try await client.send(DeveloperServicesAddAppGroupRequest(
+         let request = DeveloperServicesAddAppGroupRequest(
              platform: .iOS,
              teamID: xcodeAuthData.teamID,
-             name: name,
-             groupID: groupID
--        )
--        return try await client.send(request)
-+        ))
-     }
- 
-     public func perform() async throws -> [DeveloperServicesAppGroup.GroupID] {
-         let existing = try await client.send(DeveloperServicesListAppGroupsRequest(
-             platform: .iOS, teamID: xcodeAuthData.teamID
-         ))
--        let sanitized = existing.map { (ProvisioningIdentifiers.sanitize(groupID: $0.groupID), $0) }
--        let dict = Dictionary(sanitized, uniquingKeysWith: { $1 })
-         let groups = try await groupIDs.concurrentMap { groupID in
--            try await getOrCreateAppGroup(groupID, existingGroups: dict)
-+            try await getOrCreateAppGroup(groupID, existingGroups: existing)
+@@ -64,7 +75,8 @@ public struct DeveloperServicesAssignAppGroupsOperation: DeveloperServicesOperat
+         } catch let error as DeveloperServicesAPIVersionLegacy.Error {
+             // An app and its extensions are registered concurrently and usually share a group, so
+             // another operation may have created this one after we fetched `existingGroups`.
+-            guard let group = try? await fetchAppGroups()[sanitized] else { throw error }
++            guard let group = try? await fetchAppGroups().first(where: { $0.groupID == groupID })
++            else { throw error }
+             return group
          }
- 
-         _ = try await client.send(
+     }
 diff --git a/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift b/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift
 index d009ad391fe9f62f80ebe35000864790ce6ace1c..97f340e5e39cfe66aa98967c6ef3c2d0e43e757c 100644
 --- a/Sources/XKit/DeveloperServices/App IDs/DeveloperServicesAddAppOperation.swift	

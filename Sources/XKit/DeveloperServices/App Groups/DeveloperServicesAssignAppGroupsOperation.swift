@@ -34,6 +34,12 @@ public struct DeveloperServicesAssignAppGroupsOperation: DeveloperServicesOperat
         self.client = DeveloperServicesClient(authData: authData)
     }
 
+    private func fetchAppGroups() async throws -> [DeveloperServicesAppGroup] {
+        try await client.send(DeveloperServicesListAppGroupsRequest(
+            platform: .iOS, teamID: xcodeAuthData.teamID
+        ))
+    }
+
     private func getOrCreateAppGroup(
         _ groupID: DeveloperServicesAppGroup.GroupID,
         existingGroups: [DeveloperServicesAppGroup]
@@ -58,18 +64,25 @@ public struct DeveloperServicesAssignAppGroupsOperation: DeveloperServicesOperat
         _ groupID: DeveloperServicesAppGroup.GroupID,
         name: String
     ) async throws -> DeveloperServicesAppGroup {
-        try await client.send(DeveloperServicesAddAppGroupRequest(
+        let request = DeveloperServicesAddAppGroupRequest(
             platform: .iOS,
             teamID: xcodeAuthData.teamID,
             name: name,
             groupID: groupID
-        ))
+        )
+        do {
+            return try await client.send(request)
+        } catch let error as DeveloperServicesAPIVersionLegacy.Error {
+            // An app and its extensions are registered concurrently and usually share a group, so
+            // another operation may have created this one after we fetched `existingGroups`.
+            guard let group = try? await fetchAppGroups().first(where: { $0.groupID == groupID })
+            else { throw error }
+            return group
+        }
     }
 
     public func perform() async throws -> [DeveloperServicesAppGroup.GroupID] {
-        let existing = try await client.send(DeveloperServicesListAppGroupsRequest(
-            platform: .iOS, teamID: xcodeAuthData.teamID
-        ))
+        let existing = try await fetchAppGroups()
         let groups = try await groupIDs.concurrentMap { groupID in
             try await getOrCreateAppGroup(groupID, existingGroups: existing)
         }
